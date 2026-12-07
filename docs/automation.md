@@ -1,6 +1,6 @@
 # Hearing Hope SEO automation
 
-The automation creates tickets and drafts only. A page becomes public only when a signed-in team member with `is_reviewer = true` presses **Approve**. That action is the sole writer of `reviewed_by_id` and `reviewed_at`; condition, test, and product pages therefore always display the human reviewer and approval date.
+The automation creates tickets and drafts. Apart from the capped, off-by-default daily pipeline below, a page becomes public only when a signed-in team member with `is_reviewer = true` presses **Approve**. That action is the sole writer of `reviewed_by_id` and `reviewed_at`; condition, test, and product pages therefore always display the human reviewer and approval date.
 
 ```mermaid
 flowchart LR
@@ -35,3 +35,7 @@ flowchart LR
 ## Routine schedule
 
 Search Console, PageSpeed, questions, GBP, and competitor signals feed the daily/weekly job cadence. Decision and generation jobs create reviewable work; daily digests and 7-day escalation follow. The weekly report is concise, and the monthly report includes attribution. Live keys are required only for external calls; recorded-response tests cover the contract without them.
+
+## Daily improvement pipeline
+
+The daily SEO improvement run (one evidence-backed task a day, capped automatic publishing behind `SEO_AUTOPUBLISH_ENABLED`, PRs for code fixes) is described in [seo-daily-pipeline.md](seo-daily-pipeline.md). It is the only path that publishes without a reviewer, and only for non-clinical changes grounded in `config/approved-facts.json`.
