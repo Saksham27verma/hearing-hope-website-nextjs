@@ -95,7 +95,7 @@ Bump either in a reviewed commit.
 ## Setup checklist (nothing here publishes)
 
 1. Apply `supabase/migrations/20261207120000_daily_improvement_runs.sql`. It is additive: one new table.
-2. Add the GitHub secret `ANTHROPIC_API_KEY`. `SITE_URL` and `CRON_SECRET` already exist.
+2. Run `npx -y @anthropic-ai/claude-code@2.1.331 setup-token` and store the token as the GitHub secret `CLAUDE_CODE_OAUTH_TOKEN`. It uses your Claude subscription (no API key) and is valid for a year; revoke it at claude.ai/settings/claude-code. `SITE_URL` and `CRON_SECRET` already exist.
 3. Merge the branch. GitHub only runs scheduled or manual workflows that are on `main`.
 4. Run the workflow manually with `dry_run` checked and read the run summary and artifact.
 5. When happy, set `SEO_PIPELINE_LIVE=true`. Live runs then queue reviews and open PRs.

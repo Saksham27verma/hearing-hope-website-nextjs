@@ -50,6 +50,12 @@ jobs:
       - name: Install pinned Claude Code
         run: npm install --global "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
 
+      - name: Check Claude credentials
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          if [ -z "$CLAUDE_CODE_OAUTH_TOKEN" ]; then echo "::error::Add the CLAUDE_CODE_OAUTH_TOKEN repository secret (from: claude setup-token)."; exit 1; fi
+
       - name: Install pinned claude-seo plugin
         run: |
           dir="$RUNNER_TEMP/claude-seo"
@@ -68,7 +74,8 @@ jobs:
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'true' || (github.event_name == 'schedule' && vars.SEO_PIPELINE_LIVE != 'true') && 'true' || 'false' }}
           PIPELINE_API_URL: ${{ secrets.SITE_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Long-lived token from `claude setup-token`; runs on the owner's Claude subscription, no API key.
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           GH_TOKEN: ${{ github.token }}
           PR_BASE_BRANCH: main
         run: |
