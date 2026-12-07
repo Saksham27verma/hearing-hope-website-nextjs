@@ -152,7 +152,11 @@ describe("daily pipeline", () => {
     const store = new MemoryStore();
     const result = await applyDailyImprovement(deps(store), { dryRun: false, candidate, findings: { verdict: "improve", summary: "x" } });
     expect(result.outcome).toBe("code_task");
-    expect((await reportDailyImprovement(deps(store), { dryRun: true, result, pr: { url: "https://github.com/x/y/pull/9", checks: "all passed" } })).report?.headline).toContain("PR ready");
+    const ready = (await reportDailyImprovement(deps(store), { dryRun: true, result, pr: { url: "https://github.com/x/y/pull/9", checks: "all passed", checksPassed: true, summary: "Gave the home page its own title.", changedLines: ['added: title: "Hearing Aid Centre"'], diffstat: "src/app/(site)/page.tsx (1 file changed)" } })).report;
+    expect(ready?.headline).toContain("ready to merge into main");
+    expect(ready?.lines[0]).toBe("What changed: Gave the home page its own title.");
+    expect(ready?.lines.join("\n")).toContain("Merge pull request");
+    expect((await reportDailyImprovement(deps(store), { dryRun: true, result, pr: { checks: "all passed", checksPassed: true, url: "", summary: "x" } })).report?.headline).toContain("Would open a PR");
     expect((await reportDailyImprovement(deps(store), { dryRun: true, result, pr: { checks: "build FAILED", error: "Checks failed" } })).report?.headline).toContain("Needs your input");
   });
 });

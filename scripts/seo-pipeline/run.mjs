@@ -113,8 +113,9 @@ function codeFix(candidate, findings, runId) {
     sh("npm", ["ci", "--prefer-offline", "--no-audit", "--no-fund"], { cwd: dir, maxBuffer: 64 * 1024 * 1024 });
     const git = (...args) => sh("git", args, { cwd: dir });
     const prompt = fill(readFileSync(join(here, "code-fix-prompt.md"), "utf8"), { url: candidate.url, reason: candidate.reason, evidence: JSON.stringify(candidate.evidence, null, 2), findings: JSON.stringify(findings, null, 2) });
+    let summary = "";
     try {
-      claude(prompt, { label: "code-fix", cwd: dir, maxTurns: 60, tools: ["Read", "Edit", "Write", "Glob", "Grep", "Bash(npx eslint:*)", "Bash(npx next typegen)", "Bash(npx tsc --noEmit)", "Bash(npm test)", "Bash(git diff:*)", "Bash(git status)"] });
+      summary = claude(prompt, { label: "code-fix", cwd: dir, maxTurns: 60, tools: ["Read", "Edit", "Write", "Glob", "Grep", "Bash(npx eslint:*)", "Bash(npx next typegen)", "Bash(npx tsc --noEmit)", "Bash(npm test)", "Bash(git diff:*)", "Bash(git status)"] }).text.trim();
     } catch (error) {
       return { pr: { branch, checks: "not run", checksPassed: false, error: `The code-fix step could not run: ${error instanceof Error ? error.message : error}` } };
     }
@@ -124,20 +125,26 @@ function codeFix(candidate, findings, runId) {
     if (!changed.length) return { noChange: true };
     git("add", "-A"); // node_modules is covered by .gitignore
     const diffStat = git("diff", "--cached", "--stat");
-    writeFileSync(join(outDir, "code-fix.diff"), git("diff", "--cached"));
+    const diff = git("diff", "--cached");
+    writeFileSync(join(outDir, "code-fix.diff"), diff);
+    // A plain-language account of the change for the report: Claude's own summary plus the changed lines.
+    summary = summary.replace(/\s+/g, " ").slice(0, 500);
+    const changedLines = diff.split("\n").filter((line) => /^[+-]/.test(line) && !/^(\+\+\+|---) /.test(line)).map((line) => `${line[0] === "+" ? "added" : "removed"}: ${line.slice(1).trim().slice(0, 160)}`).filter((line) => !/^(added|removed): $/.test(line));
+    const files = `${changed.join(", ")} (${diffStat.trim().split("\n").at(-1).trim()})`;
+    const info = { branch, summary, changedLines, diffstat: files };
     const checks = runChecks(dir, changed);
     const passed = checks.length === 5 && checks.every((check) => check.ok);
     const checkText = checks.map((check) => `${check.name} ${check.ok ? "passed" : "FAILED"}`).join(", ");
     say(`Code fix on ${branch}:\n${diffStat}\nChecks: ${checkText}`);
-    if (!passed) return { pr: { branch, checks: checkText, checksPassed: false, error: "Checks failed; see the workflow artifacts. No PR was opened." } };
-    if (dryRun) return { pr: { branch, checks: checkText, checksPassed: true, url: "", error: "Dry run: branch not pushed, no PR opened." } };
+    if (!passed) return { pr: { ...info, checks: checkText, checksPassed: false, error: "Checks failed; see the workflow artifacts. No PR was opened." } };
+    if (dryRun) return { pr: { ...info, checks: checkText, checksPassed: true, url: "", error: "Dry run: branch not pushed, no PR opened." } };
     git("commit", "-m", `SEO: ${candidate.reason.slice(0, 60)}\n\nAutomated by the daily SEO pipeline (run ${runId}).`);
-    git("push", "-u", "origin", branch);
-    const body = fill(readFileSync(join(here, "pr-body.md"), "utf8"), { url: candidate.url, reason: candidate.reason, evidence: JSON.stringify(candidate.evidence, null, 2), findings: findings.summary, issues: (findings.issues ?? []).map((issue) => `- **${issue.title}** — ${issue.detail ?? ""}`).join("\n"), checks: checkText, diffstat: diffStat, run_id: runId ?? "", plugin: `${pluginPin.name}@${pluginPin.marketplace} ${pluginPin.version} (${pluginPin.sha.slice(0, 12)})`, branch });
+    git("push", "--force", "-u", "origin", branch); // the branch belongs to the pipeline; a same-day re-run replaces it
+    const body = fill(readFileSync(join(here, "pr-body.md"), "utf8"), { url: candidate.url, reason: candidate.reason, evidence: JSON.stringify(candidate.evidence, null, 2), findings: findings.summary, issues: (findings.issues ?? []).map((issue) => `- **${issue.title}** — ${issue.detail ?? ""}`).join("\n"), checks: checkText, diffstat: diffStat, summary: summary || "(no summary)", diff: diff.slice(0, 6000), run_id: runId ?? "", plugin: `${pluginPin.name}@${pluginPin.marketplace} ${pluginPin.version} (${pluginPin.sha.slice(0, 12)})`, branch });
     writeFileSync(join(outDir, "pr-body.md"), body);
     // Opened for review only. This script never merges and never enables auto-merge.
     const url = sh("gh", ["pr", "create", "--base", prBase, "--head", branch, "--title", `SEO: ${candidate.reason.slice(0, 70)}`, "--body-file", resolve(outDir, "pr-body.md")], { cwd: dir }).trim();
-    return { pr: { url, branch, checks: checkText, checksPassed: true } };
+    return { pr: { ...info, url, checks: checkText, checksPassed: true } };
   } finally {
     spawnSync("git", ["worktree", "remove", "--force", dir]);
     if (dryRun) spawnSync("git", ["branch", "-D", branch]);

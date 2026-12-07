@@ -72,6 +72,7 @@ Clinical, price and offer wording still goes to review even when it is in an app
 - It may not touch `.github/`, migrations, `package*.json`, `.env*`, `config/approved-facts.json` or the pipeline scripts.
 - Checks: eslint on the changed files (`main` already has unrelated lint errors), `tsc --noEmit`, `npm test`, `npm run build`.
 - If all checks pass, a PR is opened with the evidence, affected URL, audit, checks and rollback steps. **The pipeline never merges and never enables auto-merge.**
+- The PR and the message that announces it start with **what changed**: Claude's plain summary of the edit, then the added and removed lines. The message asks you to merge it into `main` (press **Merge pull request**; Vercel deploys) or close it.
 
 ## Reports
 
@@ -98,5 +99,6 @@ Bump either in a reviewed commit.
 2. Run `npx -y @anthropic-ai/claude-code@2.1.331 setup-token` and store the token as the GitHub secret `CLAUDE_CODE_OAUTH_TOKEN`. It uses your Claude subscription (no API key) and is valid for a year; revoke it at claude.ai/settings/claude-code. `SITE_URL` and `CRON_SECRET` already exist.
 3. Merge the branch. GitHub only runs scheduled or manual workflows that are on `main`.
 4. Run the workflow manually with `dry_run` checked and read the run summary and artifact.
-5. When happy, set `SEO_PIPELINE_LIVE=true`. Live runs then queue reviews and open PRs.
+5. In the repository's Settings → Actions → General, tick **Allow GitHub Actions to create and approve pull requests** (otherwise `gh pr create` is refused). The workflow never approves or merges.
+6. When happy, set `SEO_PIPELINE_LIVE=true`. Live runs then queue reviews and open PRs.
 6. Only after approving some facts, set `SEO_AUTOPUBLISH_ENABLED=true` on Vercel.

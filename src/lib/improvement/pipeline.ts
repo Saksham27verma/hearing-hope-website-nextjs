@@ -228,14 +228,14 @@ export async function rollbackRun(live: LiveOps, run: { url: string; path_key: s
 }
 
 export type ImprovementReport = { subject: string; headline: string; lines: string[]; link: string };
-export type PrInfo = { url?: string; branch?: string; checks?: string; checksPassed?: boolean; error?: string };
+export type PrInfo = { url?: string; branch?: string; checks?: string; checksPassed?: boolean; error?: string; summary?: string; diffstat?: string; changedLines?: string[] };
 
 /** The one message the owner gets, or null when there is nothing worth their time. */
 export async function reportDailyImprovement(deps: PipelineDeps, input: { dryRun: boolean; result: ApplyResult | null; pr?: PrInfo }) {
   const { result, pr } = input;
   if (!result) return { sent: false, report: null };
   if (result.runId && !input.dryRun && result.outcome === "code_task") {
-    await deps.store.updateRun(result.runId, { status: pr?.url ? "pr_opened" : "pr_failed", pr_url: pr?.url ?? "", verification: { checks: pr?.checks ?? "", passed: pr?.checksPassed ?? false, error: pr?.error ?? "" } });
+    await deps.store.updateRun(result.runId, { status: pr?.url ? "pr_opened" : "pr_failed", pr_url: pr?.url ?? "", verification: { checks: pr?.checks ?? "", passed: pr?.checksPassed ?? false, error: pr?.error ?? "" }, change: { summary: pr?.summary ?? "", files: pr?.diffstat ?? "", lines: pr?.changedLines ?? [], branch: pr?.branch ?? "" } });
   }
   // A dry run previews the message the live run would send for the same outcome.
   const preview = result.outcome === "would_publish" ? { ...result, outcome: "published" as const, rollback: rollbackInstructions(result.candidate), verification: { ok: true, status: null, attempts: 0, checks: { not_run_in_dry_run: true } } } : result.outcome === "would_review" ? { ...result, outcome: "in_review" as const } : result;
@@ -256,7 +256,12 @@ function composeReport(result: ApplyResult, pr?: PrInfo): ImprovementReport | nu
   if (result.outcome === "published") return { subject: `SEO: updated ${c.pathKey}`, headline: `Went live: ${c.changeType.replaceAll("_", " ")} on ${c.url}`, lines: [...common, ...changeLines, `Checked the public page: ${Object.entries(result.verification?.checks ?? {}).map(([key, ok]) => `${key} ${ok ? "ok" : "FAILED"}`).join(", ")}`, `Rollback: ${result.rollback}`], link: c.url };
   if (result.outcome === "rolled_back") return { subject: `SEO: change on ${c.pathKey} rolled back`, headline: `Needs your input: the change on ${c.url} did not show up correctly and was undone`, lines: [...common, ...changeLines, `Verification: ${JSON.stringify(result.verification?.checks ?? {})} (HTTP ${result.verification?.status ?? "none"})`, result.rollback ?? ""], link: "/admin/automation/tickets" };
   if (result.outcome === "in_review") return { subject: `SEO: review needed for ${c.pathKey}`, headline: `Needs your input: a ${c.changeType.replaceAll("_", " ")} for ${c.url} is in the review queue`, lines: [...common, ...changeLines, `Why it was not published automatically: ${result.decision?.reasons.join(" ")}`], link: result.ticketId ? `/admin/automation/tickets?ticket=${result.ticketId}` : "/admin/automation/queue" };
-  if (result.outcome === "code_task" && pr?.url) return { subject: `SEO: PR ready for ${c.pathKey}`, headline: `PR ready for review (not merged): ${pr.url}`, lines: [...common, `Checks: ${pr.checks ?? "passed"}`, "Rollback: close the PR unmerged; after merging, revert the merge commit (git revert -m 1 <merge sha>) and push."], link: pr.url };
+  if (result.outcome === "code_task" && pr && (pr.url || pr.checksPassed)) {
+    // What changed comes first: the Telegram message keeps only the first lines.
+    const changed = [`What changed: ${pr.summary || "see the PR"}`, ...(pr.changedLines ?? []).slice(0, 6).map((line) => `  ${line}`), ...(pr.diffstat ? [`Files: ${pr.diffstat}`] : [])];
+    const merge = pr.url ? `To accept it: open ${pr.url}, check the change, then press "Merge pull request" (Vercel deploys main). To reject it: "Close pull request".` : "Dry run: the branch was not pushed and no PR was opened.";
+    return { subject: `SEO: please review and merge the fix for ${c.pathKey}`, headline: pr.url ? `Needs your OK: a code fix for ${c.url} is ready to merge into main (not merged yet)` : `Would open a PR for ${c.url} and ask you to merge it`, lines: [...changed, merge, ...common, `Checks: ${pr.checks ?? "passed"}`, "Rollback: close the PR unmerged; after merging, revert the merge commit (git revert -m 1 <merge sha>) and push."], link: pr.url || c.url };
+  }
   if (result.outcome === "code_task" && pr && !pr.url) return { subject: `SEO: code fix for ${c.pathKey} needs you`, headline: `Needs your input: the automatic fix for ${c.url} ${pr.checks === "not run" ? "could not be made" : "did not pass checks"}, so no PR was opened`, lines: [...common, `Checks: ${pr.checks ?? ""}`, (pr.error ?? "").slice(0, 300)], link: "/admin/automation/tickets" };
   if (result.outcome === "failed" && result.runId) return { subject: `SEO: publish failed for ${c.pathKey}`, headline: `Needs your input: publishing to ${c.url} failed`, lines: [...common, result.error ?? ""], link: "/admin/automation/tickets" };
   return null;

@@ -1,4 +1,11 @@
-Automated by the daily SEO pipeline. **Not merged automatically** — review, then merge or close.
+Automated by the daily SEO pipeline. **Not merged automatically.** To accept it, check the change below and press **Merge pull request**; Vercel then deploys `main`. To reject it, press **Close pull request**.
+
+## What changed
+{{summary}}
+
+```diff
+{{diff}}
+```
 
 ## Affected URL
 {{url}}

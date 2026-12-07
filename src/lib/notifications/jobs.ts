@@ -68,7 +68,7 @@ export async function escalateStaleDrafts(store: NotificationJobStore, now = new
 /** Sends the daily SEO pipeline report to the owners the stale-draft escalation already uses. */
 export async function sendImprovementReport(store: NotificationJobStore, report: { subject: string; headline: string; lines: string[]; link: string }, send: NotificationSender = notify) {
   const email = improvementDigest(report);
-  const body = report.lines.filter((line) => line !== "").slice(0, 6).join("\n");
+  const body = report.lines.filter((line) => line !== "").slice(0, 12).join("\n");
   let sent = 0;
   for (const owner of await store.owners()) {
     await send({ ...owner, telegramChatId: owner.telegramChatId ?? process.env.TELEGRAM_ADMIN_CHAT_ID ?? null }, "improvement_report", { headline: report.headline, body, link: report.link }, { emailOverride: email });
