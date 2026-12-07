@@ -19,4 +19,4 @@ Rules:
 - Do not commit, push or open a PR; the pipeline does that after its own checks.
 - If no code change would help, change nothing and say so.
 
-Finish with a short plain summary of what you changed and why.
+Finish with one or two plain sentences for the site owner, with no markdown or lists: what you changed and why. Do not describe the checks you ran.

@@ -128,7 +128,8 @@ function codeFix(candidate, findings, runId) {
     const diff = git("diff", "--cached");
     writeFileSync(join(outDir, "code-fix.diff"), diff);
     // A plain-language account of the change for the report: Claude's own summary plus the changed lines.
-    summary = summary.replace(/\s+/g, " ").slice(0, 500);
+    summary = summary.replace(/[*`#]/g, "").replace(/\s+/g, " ").trim();
+    if (summary.length > 400) summary = summary.slice(0, 400).replace(/(?<=[.!?])\s[^.!?]*$/, "") || summary.slice(0, 400);
     const changedLines = diff.split("\n").filter((line) => /^[+-]/.test(line) && !/^(\+\+\+|---) /.test(line)).map((line) => `${line[0] === "+" ? "added" : "removed"}: ${line.slice(1).trim().slice(0, 160)}`).filter((line) => !/^(added|removed): $/.test(line));
     const files = `${changed.join(", ")} (${diffStat.trim().split("\n").at(-1).trim()})`;
     const info = { branch, summary, changedLines, diffstat: files };
