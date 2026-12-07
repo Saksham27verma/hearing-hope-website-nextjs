@@ -11,7 +11,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync, appendFileSync } from "node:fs";
 import { join, dirname, resolve } from "node:path";
-import { existsSync, symlinkSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 
@@ -109,7 +109,8 @@ function codeFix(candidate, findings, runId) {
   sh("git", ["fetch", "origin", prBase]);
   sh("git", ["worktree", "add", "-B", branch, dir, `origin/${prBase}`]);
   try {
-    if (existsSync("node_modules") && !existsSync(join(dir, "node_modules"))) symlinkSync(resolve("node_modules"), join(dir, "node_modules"), "dir");
+    // A real install: Turbopack rejects a node_modules symlink that points outside the worktree.
+    sh("npm", ["ci", "--prefer-offline", "--no-audit", "--no-fund"], { cwd: dir, maxBuffer: 64 * 1024 * 1024 });
     const git = (...args) => sh("git", args, { cwd: dir });
     const prompt = fill(readFileSync(join(here, "code-fix-prompt.md"), "utf8"), { url: candidate.url, reason: candidate.reason, evidence: JSON.stringify(candidate.evidence, null, 2), findings: JSON.stringify(findings, null, 2) });
     try {
@@ -117,11 +118,11 @@ function codeFix(candidate, findings, runId) {
     } catch (error) {
       return { pr: { branch, checks: "not run", checksPassed: false, error: `The code-fix step could not run: ${error instanceof Error ? error.message : error}` } };
     }
-    const changed = git("status", "--porcelain").split("\n").filter(Boolean).map((line) => line.slice(3)).filter((path) => path !== "node_modules");
+    const changed = git("status", "--porcelain").split("\n").filter(Boolean).map((line) => line.slice(3));
     const forbidden = changed.filter((path) => /^(\.github\/|supabase\/migrations\/|config\/approved-facts\.json|\.env|package(-lock)?\.json|scripts\/seo-pipeline\/)/.test(path));
     if (forbidden.length) return { pr: { branch, checks: "not run", checksPassed: false, error: `The fix touched protected files (${forbidden.join(", ")}); discarded.` } };
     if (!changed.length) return { noChange: true };
-    git("add", "-A"); // the node_modules link is covered by .gitignore's /node_modules
+    git("add", "-A"); // node_modules is covered by .gitignore
     const diffStat = git("diff", "--cached", "--stat");
     writeFileSync(join(outDir, "code-fix.diff"), git("diff", "--cached"));
     const checks = runChecks(dir, changed);
