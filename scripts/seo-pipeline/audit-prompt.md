@@ -8,7 +8,7 @@ Why the pipeline picked it: {{reason}}
 Search Console evidence (last 28 days):
 {{evidence}}
 
-Decide whether a change of that type is likely to help searchers and the business, judged against the evidence. Say "no_change" when the page is already good for that query, when the evidence is too thin, or when the real problem is something this change type cannot fix. Do not recommend prices, offers or clinical claims; those are handled by people.
+Decide whether a change of that type is likely to help searchers and the business, judged against the evidence. Say "no_change" when the page is already good for that query, when the evidence is too thin, or when the real problem is something this change type cannot fix. Do not recommend prices, offers, clinical claims, or any fact that is not already on the live site; those are handled by people.
 
 For a code target, name the specific files or components only if you can see them from the live page; the next step will find the code.
 

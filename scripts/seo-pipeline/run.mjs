@@ -89,7 +89,7 @@ function sh(cmd, args, options = {}) {
 // main already carries lint errors in files the pipeline never touches, so lint covers the changed files only.
 function runChecks(cwd, changedFiles) {
   const lintable = changedFiles.filter((path) => /\.(m?[jt]sx?)$/.test(path));
-  const checks = [["lint", "npx", ["eslint", "--no-warn-ignored", ...(lintable.length ? lintable : ["--version"])]], ["typecheck", "npx", ["tsc", "--noEmit"]], ["tests", "npm", ["test"]], ["build", "npm", ["run", "build"]]];
+  const checks = [["lint", "npx", ["eslint", "--no-warn-ignored", ...(lintable.length ? lintable : ["--version"])]], ["typegen", "npx", ["next", "typegen"]], ["typecheck", "npx", ["tsc", "--noEmit"]], ["tests", "npm", ["test"]], ["build", "npm", ["run", "build"]]];
   const results = [];
   for (const [name, cmd, args] of checks) {
     const run = spawnSync(cmd, args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, env: process.env, cwd });
@@ -113,7 +113,7 @@ function codeFix(candidate, findings, runId) {
     const git = (...args) => sh("git", args, { cwd: dir });
     const prompt = fill(readFileSync(join(here, "code-fix-prompt.md"), "utf8"), { url: candidate.url, reason: candidate.reason, evidence: JSON.stringify(candidate.evidence, null, 2), findings: JSON.stringify(findings, null, 2) });
     try {
-      claude(prompt, { label: "code-fix", cwd: dir, maxTurns: 60, tools: ["Read", "Edit", "Write", "Glob", "Grep", "Bash(npx eslint:*)", "Bash(npx tsc --noEmit)", "Bash(npm test)", "Bash(git diff:*)", "Bash(git status)"] });
+      claude(prompt, { label: "code-fix", cwd: dir, maxTurns: 60, tools: ["Read", "Edit", "Write", "Glob", "Grep", "Bash(npx eslint:*)", "Bash(npx next typegen)", "Bash(npx tsc --noEmit)", "Bash(npm test)", "Bash(git diff:*)", "Bash(git status)"] });
     } catch (error) {
       return { pr: { branch, checks: "not run", checksPassed: false, error: `The code-fix step could not run: ${error instanceof Error ? error.message : error}` } };
     }
@@ -121,11 +121,11 @@ function codeFix(candidate, findings, runId) {
     const forbidden = changed.filter((path) => /^(\.github\/|supabase\/migrations\/|config\/approved-facts\.json|\.env|package(-lock)?\.json|scripts\/seo-pipeline\/)/.test(path));
     if (forbidden.length) return { pr: { branch, checks: "not run", checksPassed: false, error: `The fix touched protected files (${forbidden.join(", ")}); discarded.` } };
     if (!changed.length) return { noChange: true };
-    git("add", "-A", "--", ".", ":!node_modules");
+    git("add", "-A"); // the node_modules link is covered by .gitignore's /node_modules
     const diffStat = git("diff", "--cached", "--stat");
     writeFileSync(join(outDir, "code-fix.diff"), git("diff", "--cached"));
     const checks = runChecks(dir, changed);
-    const passed = checks.length === 4 && checks.every((check) => check.ok);
+    const passed = checks.length === 5 && checks.every((check) => check.ok);
     const checkText = checks.map((check) => `${check.name} ${check.ok ? "passed" : "FAILED"}`).join(", ");
     say(`Code fix on ${branch}:\n${diffStat}\nChecks: ${checkText}`);
     if (!passed) return { pr: { branch, checks: checkText, checksPassed: false, error: "Checks failed; see the workflow artifacts. No PR was opened." } };
