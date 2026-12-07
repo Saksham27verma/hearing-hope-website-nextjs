@@ -53,13 +53,54 @@ export async function approvePageAsReviewer(supabase: Db, userId: string, pageId
   const published = await supabase.from("content_pages").update({ status: "published" }).eq("id", pageId).select("*").single();
   if (published.error) return { ok: false as const, error: published.error.message, status: 400 };
   await syncTicket(supabase, pageId, "published", true);
-  await (effects.publish ?? runPublishSideEffects)({ slug: String(published.data.slug), url: `${site.url}/${published.data.slug}`, pageType: String(published.data.page_type) });
-  await publishAutomationEvent("page.published", {
-    pageId,
-    slug: published.data.slug,
-    pageType: published.data.page_type,
-  });
+  await finishPublish(published.data, "page.published", effects.publish);
   return { ok: true as const, page: published.data };
+}
+
+async function finishPublish(page: Record<string, unknown>, event: "page.published" | "page.updated", publish: typeof runPublishSideEffects = runPublishSideEffects) {
+  const sideEffects = await publish({ slug: String(page.slug), url: `${site.url}/${page.slug}`, pageType: String(page.page_type) });
+  await publishAutomationEvent(event, { pageId: page.id, slug: page.slug, pageType: page.page_type });
+  return sideEffects;
+}
+
+// Fields the daily improvement pipeline may change on a live page. Reviewer fields are deliberately absent.
+const SYSTEM_EDITABLE = ["title", "meta_title", "meta_description", "answer_summary", "body_markdown", "faq_items", "sources", "internal_links", "json_ld"] as const;
+export type SystemPagePatch = Partial<Record<(typeof SYSTEM_EDITABLE)[number], unknown>>;
+
+/**
+ * The automated counterpart of Approve, used only by the daily improvement pipeline for changes
+ * its publishing policy cleared. It never sets reviewed_by_id/reviewed_at, so the page does not
+ * claim a human review it did not get. Returns the previous field values for rollback.
+ */
+export async function publishSystemPageUpdate(supabase: Db, pageId: string, patch: SystemPagePatch, effects: { publish?: typeof runPublishSideEffects } = {}) {
+  const fields = SYSTEM_EDITABLE.filter((key) => patch[key] !== undefined);
+  const { data: current, error } = await supabase.from("content_pages").select(["id", "slug", "page_type", "status", ...fields].join(",")).eq("id", pageId).maybeSingle();
+  if (error) return { ok: false as const, error: error.message };
+  if (!current) return { ok: false as const, error: "Page not found." };
+  const row = current as unknown as Record<string, unknown>;
+  if (row.status !== "published") return { ok: false as const, error: "Only a live page can be updated by the pipeline." };
+  const markers = findReviewerMarkers(patch as Record<string, unknown>);
+  if (markers.length) return { ok: false as const, error: reviewerMarkerError(markers) };
+  const update = Object.fromEntries(fields.map((key) => [key, patch[key]]));
+  const updated = await supabase.from("content_pages").update(update).eq("id", pageId).select("*").single();
+  if (updated.error) return { ok: false as const, error: updated.error.message };
+  const before = Object.fromEntries(fields.map((key) => [key, row[key]])) as SystemPagePatch;
+  const sideEffects = await finishPublish(updated.data, "page.updated", effects.publish);
+  return { ok: true as const, page: updated.data, before, sideEffects };
+}
+
+/** Publishes a pipeline-written draft as a new page, with the same side effects as Approve but no reviewer. */
+export async function publishSystemDraft(supabase: Db, pageId: string, effects: { publish?: typeof runPublishSideEffects } = {}) {
+  const { data: page, error } = await supabase.from("content_pages").select("id, status, page_type, title, meta_title, meta_description, answer_summary, body_markdown, faq_items").eq("id", pageId).maybeSingle();
+  if (error) return { ok: false as const, error: error.message };
+  if (!page || page.status !== "draft") return { ok: false as const, error: "Only a draft can be published by the pipeline." };
+  const markers = findReviewerMarkers(page);
+  if (markers.length) return { ok: false as const, error: reviewerMarkerError(markers) };
+  const published = await supabase.from("content_pages").update({ status: "published" }).eq("id", pageId).select("*").single();
+  if (published.error) return { ok: false as const, error: published.error.message };
+  await syncTicket(supabase, pageId, "published", true);
+  const sideEffects = await finishPublish(published.data, "page.published", effects.publish);
+  return { ok: true as const, page: published.data, sideEffects };
 }
 
 export async function requestPageChanges(supabase: Db, userId: string, pageId: string, notes: string) {

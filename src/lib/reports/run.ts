@@ -4,6 +4,8 @@ import { getConfiguredLlmProvider } from "@/lib/generation/providers";
 import { notify } from "@/lib/notifications";
 import { computeReport, type ReportInput } from "./metrics";
 import { monthlyNarrative, reportHtml, telegramSummary } from "./reporting";
+import { trackingLines } from "@/lib/improvement/pipeline";
+import { SupabaseImprovementStore } from "@/lib/improvement/store";
 
 type ReportType = "weekly" | "monthly";
 export class SupabaseReportStore {
@@ -17,5 +19,21 @@ export class SupabaseReportStore {
   async save(type: ReportType, metrics: Record<string, unknown>, narrative: string, html: string) { const period = metrics.period as { start: string; end: string }; const { error } = await this.db().from("automation_reports").upsert({ report_type: type, period_start: period.start, period_end: period.end, metrics, narrative, html }, { onConflict: "report_type,period_start,period_end" }); if (error) throw new Error(error.message); }
 }
 export async function runReport(type: ReportType, store = new SupabaseReportStore(), now = new Date()) {
-  const days = type === "weekly" ? 7 : 30; const since = new Date(now.getTime() - (2 * days + 1) * 864e5).toISOString().slice(0, 10); const metrics = computeReport(await store.input(since), now.toISOString().slice(0, 10), days); const narrative = type === "monthly" ? await monthlyNarrative(metrics, getConfiguredLlmProvider()) : { narrative: "", source: "template" as const }; const html = reportHtml(type, metrics, narrative.narrative); await store.save(type, metrics, narrative.narrative, html); await notify({ email: process.env.OWNER_EMAIL, telegramChatId: process.env.TELEGRAM_ADMIN_CHAT_ID, preferences: { inApp: false } }, "page_published", { title: `${type} report`, link: "/admin/automation/reports" }, { emailOverride: { subject: `Hearing Hope ${type} report`, html } }); return { metrics, narrative: narrative.source, telegram: telegramSummary(metrics) };
+  const days = type === "weekly" ? 7 : 30; const since = new Date(now.getTime() - (2 * days + 1) * 864e5).toISOString().slice(0, 10); const metrics = computeReport(await store.input(since), now.toISOString().slice(0, 10), days); const narrative = type === "monthly" ? await monthlyNarrative(metrics, getConfiguredLlmProvider()) : { narrative: "", source: "template" as const }; const html = withChangedPages(reportHtml(type, metrics, narrative.narrative), await changedPageLines(now)); await store.save(type, metrics, narrative.narrative, html); await notify({ email: process.env.OWNER_EMAIL, telegramChatId: process.env.TELEGRAM_ADMIN_CHAT_ID, preferences: { inApp: false } }, "page_published", { title: `${type} report`, link: "/admin/automation/reports" }, { emailOverride: { subject: `Hearing Hope ${type} report`, html } }); return { metrics, narrative: narrative.source, telegram: telegramSummary(metrics) };
+}
+
+async function changedPageLines(now: Date) {
+  try {
+    return await trackingLines(new SupabaseImprovementStore(), now);
+  } catch (error) {
+    console.error("[weekly-report] changed-page tracking unavailable", error);
+    return [];
+  }
+}
+
+/** Pages the daily SEO pipeline changed, measured over 28 days; AI citations are listed as observations only. */
+function withChangedPages(html: string, lines: string[]) {
+  if (!lines.length) return html;
+  const escape = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return html.replace("</main>", `<h2>Pages changed by the SEO pipeline (28-day tracking)</h2><ul>${lines.map((line) => `<li>${escape(line)}</li>`).join("")}</ul></main>`);
 }

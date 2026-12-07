@@ -1,0 +1,4 @@
+{
+  "$comment": "Facts the owner has approved for automatic publishing. Committing a fact here is the approval. Each fact: id (stable, kebab-case), fact (one plain sentence), urls (site paths it applies to) and/or topics (search topics it applies to), source (where it was checked), approvedOn (YYYY-MM-DD). Clinical claims, prices and offers are never auto-published even when listed here.",
+  "facts": []
+}

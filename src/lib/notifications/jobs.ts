@@ -1,5 +1,5 @@
 import { createServiceSupabaseClient } from "@/lib/supabase/service";
-import { dailyDigest, staleDraftEscalation, type DigestItem } from "./digest";
+import { dailyDigest, improvementDigest, staleDraftEscalation, type DigestItem } from "./digest";
 import { notify, type Recipient } from "./index";
 import { siteLink } from "./templates";
 
@@ -60,6 +60,18 @@ export async function escalateStaleDrafts(store: NotificationJobStore, now = new
   let sent = 0;
   for (const owner of await store.owners()) {
     await send(owner, "escalation", { count: stale.count, title: stale.oldest.title, link: stale.oldest.link }, { emailOverride: { subject: `Hearing Hope escalation — ${stale.count} stale draft${stale.count === 1 ? "" : "s"}`, html: `<p>${stale.count} draft${stale.count === 1 ? " is" : "s are"} waiting more than seven days. Oldest: <a href="${siteLink(stale.oldest.link)}">${stale.oldest.title}</a>.</p>` } });
+    sent += 1;
+  }
+  return sent;
+}
+
+/** Sends the daily SEO pipeline report to the owners the stale-draft escalation already uses. */
+export async function sendImprovementReport(store: NotificationJobStore, report: { subject: string; headline: string; lines: string[]; link: string }, send: NotificationSender = notify) {
+  const email = improvementDigest(report);
+  const body = report.lines.filter((line) => line !== "").slice(0, 6).join("\n");
+  let sent = 0;
+  for (const owner of await store.owners()) {
+    await send({ ...owner, telegramChatId: owner.telegramChatId ?? process.env.TELEGRAM_ADMIN_CHAT_ID ?? null }, "improvement_report", { headline: report.headline, body, link: report.link }, { emailOverride: email });
     sent += 1;
   }
   return sent;

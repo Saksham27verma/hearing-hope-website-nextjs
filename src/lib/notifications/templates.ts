@@ -1,4 +1,4 @@
-export type NotificationType = "draft_ready" | "review_digest" | "brief_ready" | "review_urgent" | "review_auto_replied" | "review_nudge" | "escalation" | "quota_reached" | "manual_ai_check_due" | "page_published";
+export type NotificationType = "draft_ready" | "review_digest" | "brief_ready" | "review_urgent" | "review_auto_replied" | "review_nudge" | "escalation" | "quota_reached" | "manual_ai_check_due" | "page_published" | "improvement_report";
 const escape = (value: unknown) => String(value ?? "").replace(/([_\*\[\]()~`>#+\-=|{}.!\\])/g, "\\$1");
 /** Telegram MarkdownV2 text: escapes the fixed wording and every interpolated value. */
 const md = (strings: TemplateStringsArray, ...values: unknown[]) => strings.reduce((out, text, index) => out + escape(text) + (index < values.length ? escape(values[index]) : ""), "");
@@ -18,6 +18,7 @@ export function telegramMessage(type: NotificationType, payload: Record<string, 
     case "quota_reached": return md`Daily LLM cap (${p("cap")}) reached. ${p("n")} tickets waiting. They will resume tomorrow or can be done manually: ${link}`;
     case "manual_ai_check_due": return md`Monthly AI visibility check is due. Takes ~20 minutes: ${link}`;
     case "page_published": return md`Published: ${p("title")} — ${link}`;
+    case "improvement_report": return md`${p("headline")}\n${p("body")}\nOpen: ${link}`;
   }
 }
 /** The same message for email: Telegram escapes removed, HTML-escaped, line breaks kept. */
