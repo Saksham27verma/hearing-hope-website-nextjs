@@ -19,6 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const [page, settings] = await Promise.all([getPage("about"), getSiteSettings()]);
   return {
     title: page.metaTitle || "About Us",
+    alternates: { canonical: "/about" },
     description: page.metaDescription,
     openGraph: {
       title: `${page.metaTitle || "About Us"} | ${settings.name}`,

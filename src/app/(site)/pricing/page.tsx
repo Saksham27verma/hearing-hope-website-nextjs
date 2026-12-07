@@ -7,6 +7,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const [page, settings] = await Promise.all([getPage("pricing"), getSiteSettings()]);
   return {
     title: page.metaTitle || "Hearing Aid Price List",
+    alternates: { canonical: "/pricing" },
     description: page.metaDescription,
     openGraph: {
       title: `${page.metaTitle || "Hearing Aid Price List"} | ${settings.name}`,

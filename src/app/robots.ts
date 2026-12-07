@@ -13,6 +13,5 @@ export default function robots(): MetadataRoute.Robots {
       { userAgent: "Bingbot", allow: "/", disallow: ["/admin", "/api"] },
     ],
     sitemap: `${site.url}/sitemap.xml`,
-    host: site.url,
   };
 }

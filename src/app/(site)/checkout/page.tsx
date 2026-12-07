@@ -14,6 +14,7 @@ export async function generateMetadata({ searchParams }: CheckoutPageProps): Pro
 
   return {
     title,
+    robots: { index: false, follow: true },
     description:
       "Place your order. Our team will contact you, confirm a hearing-test appointment, and you can pay the rest at the fitting in any form you prefer.",
     openGraph: {

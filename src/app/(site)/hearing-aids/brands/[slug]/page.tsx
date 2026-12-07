@@ -25,6 +25,7 @@ export async function generateMetadata({ params }: BrandPageProps): Promise<Meta
 
   return {
     title: `${brand.name} hearing aids`,
+    alternates: { canonical: `/hearing-aids/brands/${slug}` },
     description: `Trial ${brand.name} hearing aids at Hearing Hope — ${brand.tagline}. Audiologist fitting, listed MRP, and models you can compare in clinic.`,
     openGraph: {
       title: `${brand.name} hearing aids | ${settings.name}`,

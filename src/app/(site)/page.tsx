@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { HeroSection } from "@/components/sections/HeroSection";
 import { BrandMarquee } from "@/components/sections/BrandMarquee";
 import { ProductCatalog } from "@/components/sections/ProductCatalog";
@@ -24,6 +25,10 @@ import {
   listOpenClinics,
   listTestimonials,
 } from "@/lib/site-cms";
+
+export const metadata: Metadata = {
+  alternates: { canonical: "/" },
+};
 
 export default async function HomePage() {
   const [chrome, page, products, posts, faqs, reviews, awards, hospitals, clinics] = await Promise.all([

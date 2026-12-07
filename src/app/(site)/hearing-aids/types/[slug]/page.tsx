@@ -23,6 +23,7 @@ export async function generateMetadata({ params }: TypePageProps): Promise<Metad
 
   return {
     title: page.headline,
+    alternates: { canonical: `/hearing-aids/types/${slug}` },
     description: page.intro,
     openGraph: {
       title: `${page.headline} | ${settings.name}`,

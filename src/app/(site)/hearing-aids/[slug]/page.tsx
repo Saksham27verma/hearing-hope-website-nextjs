@@ -23,6 +23,7 @@ export async function generateMetadata({ params }: ProductPageProps): Promise<Me
   if (!product) return { title: "Hearing aid" };
   return {
     title: product.name,
+    alternates: { canonical: `/hearing-aids/${slug}` },
     description: product.feature || product.overview.slice(0, 160),
     openGraph: {
       title: `${product.name} | ${site.name}`,
